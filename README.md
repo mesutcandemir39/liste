@@ -1,6 +1,6 @@
 # liste — Türk TV kanalları IPTV listesi
 
-Ücretsiz yayın yapan Türk kanallarının test edilmiş M3U listesi. [iptv-org](https://github.com/iptv-org/iptv) Türkiye listesine dayanır ve her gün otomatik kontrol edilir (yaklaşık 125 kanal).
+Ücretsiz yayın yapan Türk kanallarının test edilmiş M3U listesi. [iptv-org](https://github.com/iptv-org/iptv) Türkiye listesine dayanır (yaklaşık 125 kanal). Kontrol elle çalıştırılır.
 
 **İlk 20 kanal en çok izlenenler** ("Tümü" görünümünde en üstte): TRT 1, ATV, NOW, Kanal D, Show TV, Star TV, Beyaz TV, CNN Türk, NTV, TRT Haber, Halk TV, A Haber, TRT 2, 360, TV 4, A2, TRT Çocuk, A Spor, Show Türk, Bloomberg HT. Gerisi kategori sırasıyla devam eder.
 
@@ -25,7 +25,7 @@ Liste güncellendiğinde uygulama yeni hâlini kendisi çeker.
 - `kaynak.m3u`: kanallar ve sıraları. Her kanalın altında bir veya birden fazla adres var; ilk adres tercih edilen, diğerleri yedek. Kanal eklemek, çıkarmak ya da sırayı değiştirmek için yalnızca bu dosya düzenlenir.
 - `kontrol.py`: iptv-org listesini indirir, her kanal için adresleri sırayla dener (yayın listesi ve ilk video parçası; "bölgenizde yok" ekranına yönlenen adres hata sayılır) ve ilk çalışanı `liste.m3u`ya yazar. `kaynak.m3u`daki bir kanal hiç açılmazsa listeden düşmez, ilk adresiyle kalır. Yalnızca iptv-org'da olan bir kanal açılmazsa o gün listeye girmez. Sonuç `RAPOR.md`ye yazılır.
 - `liste.m3u`: televizyonun okuduğu dosya. Elle düzenlenmez, `kontrol.py` üretir.
-- GitHub Actions (`kontrol`) her gün 07:00'de (Türkiye saati) kontrolü çalıştırır ve değişiklik varsa yükler. Elle çalıştırmak için: Actions → kontrol → Run workflow.
+- GitHub'dan çalıştırmak için: Actions → kontrol → Run workflow (otomatik zamanlama yok).
 - Bilgisayardan elle kontrol: `./init.sh` (kontrol eder, değişiklik varsa yükler).
 
 Son durum için [RAPOR.md](RAPOR.md) dosyasına bakın.
