@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Check every stream in an M3U list: the playlist must load and its first video segment must download.
+"""Build liste.m3u from kaynak.m3u, keeping for each channel the first address that works.
 
-Usage: python3 kontrol.py [liste.m3u]
-Prints one line per channel and exits with 1 if any stream fails.
+kaynak.m3u: one #EXTINF per channel, followed by one or more addresses (preferred first).
+A #EXTVLCOPT line applies to the address right after it.
+
+For each channel the addresses are tried in order; the first one whose playlist loads and whose
+first video segment downloads goes into liste.m3u. If none works the channel keeps its first
+address, so a short outage or a region block never drops a channel. RAPOR.md lists the result.
+
+Usage: python3 kontrol.py          (prints only a summary and the channels with no working address)
 """
 import concurrent.futures as cf
-import sys
+import datetime
 import urllib.parse
 import urllib.request
 
@@ -24,44 +30,85 @@ def check(url, headers):
             final, body = get(url, 300_000, headers)
             text = body.decode("utf-8", "ignore")
             if "#EXTM3U" not in text:
-                return False, "not an HLS playlist"
+                return "not an HLS playlist"
             uris = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")]
             if not uris:
-                return False, "empty playlist"
+                return "empty playlist"
             url = urllib.parse.urljoin(final, uris[0])
             if "#EXT-X-STREAM-INF" not in text:
-                _, seg = get(url, 4096, headers)
-                return bool(seg), "ok"
-        return False, "playlist nested too deep"
+                return None if get(url, 4096, headers)[1] else "empty segment"
+        return "playlist nested too deep"
     except Exception as e:
-        return False, str(e)[:70]
+        return str(e)[:70]
 
 
 def parse(path):
-    channels, name, headers = [], None, {}
+    """Return [(extinf, [(opts, url), ...]), ...]."""
+    channels, opts = [], []
     for line in open(path, encoding="utf-8"):
         line = line.strip()
         if line.startswith("#EXTINF"):
-            name, headers = line.split(",", 1)[1], {}
-        elif line.startswith("#EXTVLCOPT:http-referrer="):
-            headers["Referer"] = line.split("=", 1)[1]
-        elif line.startswith("#EXTVLCOPT:http-user-agent="):
-            headers["User-Agent"] = line.split("=", 1)[1]
-        elif line and not line.startswith("#") and name:
-            channels.append((name, line, headers))
-            name = None
+            channels.append((line, []))
+            opts = []
+        elif line.startswith("#EXTVLCOPT:"):
+            opts.append(line)
+        elif line and not line.startswith("#") and channels:
+            channels[-1][1].append((opts, line))
+            opts = []
     return channels
 
 
+def headers_of(opts):
+    h = {}
+    for o in opts:
+        key, value = o[len("#EXTVLCOPT:"):].split("=", 1)
+        if key == "http-referrer":
+            h["Referer"] = value
+        elif key == "http-user-agent":
+            h["User-Agent"] = value
+    return h
+
+
+def pick(channel):
+    extinf, addresses = channel
+    errors = []
+    for i, (opts, url) in enumerate(addresses):
+        err = check(url, headers_of(opts))
+        if err is None:
+            return extinf, opts, url, i, None
+        errors.append(err)
+    opts, url = addresses[0]
+    return extinf, opts, url, None, "; ".join(errors)
+
+
 def main():
-    channels = parse(sys.argv[1] if len(sys.argv) > 1 else "liste.m3u")
+    channels = parse("kaynak.m3u")
     with cf.ThreadPoolExecutor(24) as ex:
-        results = list(ex.map(lambda c: (c[0], *check(c[1], c[2])), channels))
-    for name, ok, msg in results:
-        print(("OK   " if ok else "FAIL ") + name + ("" if ok else "  " + msg))
-    failed = sum(not ok for _, ok, _ in results)
-    print(f"\n{len(results) - failed}/{len(results)} çalışıyor")
-    sys.exit(1 if failed else 0)
+        results = list(ex.map(pick, channels))
+
+    lines = ["#EXTM3U"]
+    for n, (extinf, opts, url, _, _) in enumerate(results, 1):
+        lines += [extinf.replace("tvg-chno=\"\"", f'tvg-chno="{n}"', 1)] + opts + [url]
+    open("liste.m3u", "w", encoding="utf-8").write("\n".join(lines) + "\n")
+
+    name = lambda e: e.split(",", 1)[1]
+    dead = [(name(e), err) for e, _, _, i, err in results if i is None]
+    backup = [name(e) for e, _, _, i, _ in results if i]
+    ok = len(results) - len(dead)
+    stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    report = [f"# Kontrol raporu", "", f"{stamp}: {ok}/{len(results)} kanal çalışıyor.", ""]
+    if backup:
+        report += ["Yedek adresten açılanlar: " + ", ".join(backup), ""]
+    if dead:
+        report += ["Hiçbir adresi açılmayanlar (listede ilk adresleriyle kaldı):", ""]
+        report += [f"- {n}: {err}" for n, err in dead]
+    open("RAPOR.md", "w", encoding="utf-8").write("\n".join(report) + "\n")
+
+    print(f"{ok}/{len(results)} çalışıyor")
+    if backup:
+        print("Yedekten: " + ", ".join(backup))
+    for n, _ in dead:
+        print("AÇILMADI: " + n)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+name: kontrol
+
+on:
+  schedule:
+    - cron: "0 4 * * *"   # every day 07:00 Turkey time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  kontrol:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 kontrol.py
+      - name: Commit changes
+        run: |
+          git config user.name "liste-kontrol"
+          git config user.email "actions@users.noreply.github.com"
+          git add liste.m3u RAPOR.md
+          git diff --cached --quiet || (git commit -m "Otomatik kontrol: $(head -3 RAPOR.md | tail -1)" && git push)

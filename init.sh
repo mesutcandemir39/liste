@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# Test every channel in the list.
+# Check every channel, rebuild liste.m3u and RAPOR.md, and publish if anything changed.
 set -euo pipefail
 cd "$(dirname "$0")"
-python3 kontrol.py liste.m3u
+git pull -q --rebase
+python3 kontrol.py
+git add liste.m3u RAPOR.md
+git diff --cached --quiet || { git commit -qm "Kontrol: $(sed -n 3p RAPOR.md)"; git push -q; echo "Yüklendi."; }
