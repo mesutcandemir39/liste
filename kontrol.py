@@ -12,6 +12,7 @@ Usage: python3 kontrol.py          (prints only a summary and the channels with 
 """
 import concurrent.futures as cf
 import datetime
+import re
 import urllib.parse
 import urllib.request
 
@@ -28,6 +29,8 @@ def check(url, headers):
     try:
         for _ in range(3):  # master playlist -> variant playlist -> segment
             final, body = get(url, 300_000, headers)
+            if re.search(r"blackout|geoblock", final, re.I):
+                return "redirected to a region-block screen"
             text = body.decode("utf-8", "ignore")
             if "#EXTM3U" not in text:
                 return "not an HLS playlist"
